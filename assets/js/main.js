@@ -264,27 +264,28 @@
   }
 
   /* =========================================================
-     CHAT: Ask SWAIS (answers from site content + demo booking)
+     CHAT: SWAIS Sage (answers from site content + demo booking)
      ========================================================= */
   const chatEl = $('#chat'), fab = $('#chatFab'), bubble = $('#chatBubble');
   const chatBody = $('#chatBody'), chips = $('#chatChips'), chatForm = $('#chatForm'), chatInput = $('#chatInput');
   let greeted = false, asked = 0, flow = null;
   const KB = [
-    { w: .4, k: ['coeus', 'swais', 'what do you do', 'who are you', 'about you', 'what is it'], a: 'SWAIS COEUS is the international brand of SWAIS, Saraf Worldsphere AI Services. We bring an AI learning and operations platform to schools, institutions and enterprises: a 24/7 AI tutor for every learner, real-time insight for leaders and less paperwork for teachers.' },
-    { k: ['offline', 'internet', 'connect', 'edge', 'power', 'solar', 'cloud'], a: 'Yes. SWAIS runs on edge AI with full offline capability and no cloud dependency. It is solar compatible, so lessons continue through outages and poor connectivity.', go: '#edge' },
-    { k: ['tutor', 'saraswati', 'student', 'learn', 'language', 'homework', 'doubt'], a: 'Our AI tutor, Ask SWAIS (Saraswati), is available 24/7, even offline. It explains concepts with real-world local examples in the student\'s own language, with personalised paths and weak-topic detection.' },
-    { k: ['role', 'board', 'management', 'parent', 'teacher', 'faculty', 'admin', 'authorit', 'dashboard'], a: 'The platform has seven role-based workspaces: Board, School admin, Management, Faculty, Student, Parent and Authorities. Each gets its own AI capabilities, connected by real-time data.', go: '#platform' },
+    { w: .4, k: ['coeus', 'swais', 'what do you do', 'who are you', 'about you', 'what is it'], a: 'SWAIS COEUS is an all-in-one, EU-compliant AI platform for schools. It unites teachers, students, parents and administrators in one place, with real-time AI translation, AI-guided learning paths and live reports for school leaders.', go: '#features' },
+    { k: ['role', 'edunexus', 'campus admin', 'leadership', 'parent', 'instructor', 'guest', 'workspace', 'watchspace', 'dashboard', 'admin'], a: 'The platform has seven roles: five workspaces (EduNexus, Campus Admin, Student, Instructor, Leadership) and two watchspaces (Parent, Guest). Each one is built for what that person actually does, all connected by real-time data.', go: '#platform' },
+    { k: ['feature', 'capabilit', 'module', 'what can', 'function'], a: 'SWAIS COEUS connects 12 core functional and AI capabilities, including an adaptive AI core, multi-standard grading, two-way AI language translation, AI predictive analytics and audit-ready compliance.', go: '#features' },
+    { k: ['language', 'translat', 'multilingual', 'german', 'french', 'spanish'], a: 'The platform is multilingual, with two-way AI language translation across all European languages. The Parent-Teacher Dialogue Board lets families and teachers talk in their own languages.', offer: true },
+    { k: ['tutor', 'student', 'learn', 'homework', 'doubt', 'sage', 'mock', 'practice'], a: 'Every student gets an AI-guided learning path with pre-loaded curriculum chapters, assignment reminders and unlimited practice and mock tests. The path adapts to each student\'s performance and spots knowledge gaps early.' },
+    { k: ['teachers', 'teacher', 'grading', 'paperwork', 'lesson', 'syllabus', 'quiz'], a: 'Instructors get automated lesson plans, monthly syllabus pacing, an auto test and quiz generator and multi-standard grading (ECTS, IB, national curricula), so they spend less time on paperwork and more time teaching.' },
+    { k: ['multi-campus', 'campuses', 'group of schools', 'mis', 'report', 'benchmark', 'principal'], a: 'EduNexus is one command center for every campus: live MIS reports, comparative statements and cross-campus benchmarking, with one-click access to any campus.', go: '#platform' },
     { k: ['pilot', 'trial', 'start', 'test', 'try'], a: 'Most schools start with a three-month pilot: one class, one subject, one section of 30 to 40 students. We measure concept clarity, engagement and assessment outcomes before scaling.', go: '#pilot', offer: true },
-    { k: ['industr', 'vertical', 'enterprise', 'logistic', 'manufactur', 'bank', 'health', 'warehouse', 'commerce', 'supply'], a: 'Beyond education, SWAIS serves ten verticals, including logistics, supply chain, warehousing, e-commerce, manufacturing, banking, healthcare and restaurant technology, with 99.7% model accuracy and 50ms average response.', go: '#enterprise' },
-    { k: ['teachers', 'teacher', 'grading', 'paperwork', 'attendance', 'lesson'], a: 'Vision AI grading, instant lesson plans and reports, and automatic attendance save teachers 200+ hours a week across a school network.' },
-    { k: ['dropout', 'risk', 'alert', 'predict'], a: 'Predictive analysis watches attendance, performance and engagement, and alerts teachers and administrators weeks before a dropout risk becomes reality.' },
-    { k: ['saraf', 'heritage', 'founder', 'family', 'ashish', 'history', 'backed'], a: 'SWAIS is backed by the Saraf family\'s seven decades of industrial and philanthropic work. After five decades in ferro alloys manufacturing, Mr. Ashish Saraf took up AI and IT as a better way to serve society.', go: '#heritage' },
-    { k: ['privacy', 'data', 'gdpr', 'secure', 'security'], a: 'Because SWAIS runs on edge AI, learning data can stay on site at the school. For your specific data protection requirements, our team will walk you through the setup on a call.', offer: true },
-    { k: ['price', 'cost', 'pricing', 'fee', 'quote', 'how much'], a: 'Pricing depends on the number of schools and modules, so our team prepares a proposal for each institution.', offer: true },
+    { k: ['industr', 'vertical', 'enterprise', 'logistic', 'manufactur', 'bank', 'health', 'warehouse', 'commerce', 'supply'], a: 'Beyond education, SWAIS builds AI for ten industry verticals, including logistics, supply chain, warehousing, manufacturing, banking and healthcare.', go: '#enterprise' },
+    { k: ['saraf', 'heritage', 'founder', 'family', 'ashish', 'history', 'backed', 'who is behind'], a: 'SWAIS COEUS is backed by the Saraf family\'s seven decades of industrial leadership, international diplomacy and philanthropy. Chairman Mr. Ashish Saraf channelled that legacy into AI and digital infrastructure.', go: '#heritage' },
+    { k: ['privacy', 'data', 'gdpr', 'secure', 'security', 'complian', 'audit'], a: 'SWAIS COEUS is built around GDPR and EU data protection standards, with role-based access control, privacy-first messaging and audit-ready logs. Our team can walk you through the details for your institution.', offer: true },
+    { k: ['price', 'cost', 'pricing', 'fee', 'quote', 'how much'], a: 'Pricing depends on the number of campuses and roles, so our team prepares a proposal for each institution.', offer: true },
     { book: true, k: ['demo', 'book', 'call', 'meeting', 'contact', 'talk', 'human', 'sales', 'interested'] },
     { k: ['hello', 'hi', 'hey', 'hallo', 'good morning'], a: 'Hello! What would you like to know about SWAIS COEUS?' }
   ];
-  const CHIPS = ['Book a free demo', 'Does it work offline?', 'How does a pilot work?', 'What is SWAIS COEUS?', 'Which industries?'];
+  const CHIPS = ['Book a free demo', 'What is SWAIS COEUS?', 'Which languages?', 'How is data protected?', 'How does a pilot work?'];
   const esc = (t) => String(t).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const bookBtn = ' <button type="button" class="link-btn" data-book>Book a free demo</button>';
   const add = (html, who) => {
@@ -380,7 +381,7 @@
       if (!greeted) {
         greeted = true;
         renderChips();
-        botSay('Hi, I\'m Ask SWAIS. I can tell you about the platform, offline edge AI and pilots, or set up a free demo for you. What would you like to know?');
+        botSay('Hi, I\'m SWAIS Sage. I can tell you about the platform, its seven roles, languages and data protection, or set up a free demo for you. What would you like to know?');
       }
       if (finePointer) setTimeout(() => chatInput.focus(), 400);
     }
