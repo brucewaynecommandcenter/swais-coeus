@@ -1,5 +1,86 @@
 /* SWAIS COEUS · interactions */
 (() => {
+  /* ---------- Regions and languages ----------
+     The page is written in English. Every other language is an encrypted
+     dictionary in assets/i18n, loaded only when that region is chosen. */
+  const REGIONS = [
+    { id: 'eu', lang: 'en', name: 'Europe', sub: 'English' },
+    { id: 'de', lang: 'de', name: 'Deutschland', sub: 'Deutsch', file: 'de' },
+    { id: 'fr', lang: 'fr', name: 'France', sub: 'Français', file: 'fr' },
+    { id: 'pl', lang: 'pl', name: 'Polska', sub: 'Polski', file: 'pl' },
+    { id: 'ch', lang: 'de-CH', name: 'Schweiz', sub: 'Deutsch', file: 'ch' },
+    { id: 'no', lang: 'nb', name: 'Norge', sub: 'Norsk', file: 'no' }
+  ];
+  const FLAG = {
+    eu: '<rect width="28" height="20" fill="#039"/>' + Array.from({ length: 12 }, (_, i) => { const a = i * Math.PI / 6; return `<circle cx="${(14 + 6 * Math.sin(a)).toFixed(2)}" cy="${(10 - 6 * Math.cos(a)).toFixed(2)}" r="1" fill="#fc0"/>`; }).join(''),
+    de: '<rect width="28" height="20" fill="#000"/><rect y="6.67" width="28" height="6.67" fill="#d00"/><rect y="13.33" width="28" height="6.67" fill="#ffce00"/>',
+    fr: '<rect width="28" height="20" fill="#fff"/><rect width="9.33" height="20" fill="#0055a4"/><rect x="18.67" width="9.33" height="20" fill="#ef4135"/>',
+    pl: '<rect width="28" height="20" fill="#fff"/><rect y="10" width="28" height="10" fill="#dc143c"/>',
+    ch: '<rect width="28" height="20" fill="#d52b1e"/><rect x="12" y="4" width="4" height="12" fill="#fff"/><rect x="8" y="8" width="12" height="4" fill="#fff"/>',
+    no: '<rect width="28" height="20" fill="#ba0c2f"/><rect x="8" width="6" height="20" fill="#fff"/><rect y="7" width="28" height="6" fill="#fff"/><rect x="9.5" width="3" height="20" fill="#00205b"/><rect y="8.5" width="28" height="3" fill="#00205b"/>'
+  };
+  const flag = (id) => `<svg class="flag" viewBox="0 0 28 20" aria-hidden="true">${FLAG[id]}</svg>`;
+  let regionId = 'eu';
+  try { regionId = localStorage.getItem('swais-region') || 'eu'; } catch (e) {}
+  const region = REGIONS.find(r => r.id === regionId) || REGIONS[0];
+  let DICT = null;
+  const fill = (o, vars) => { if (vars) for (const k in vars) o = o.split('{' + k + '}').join(vars[k]); return o; };
+  const tr = (en) => (DICT && DICT.get(en)) || en;                                   // text that also exists in the page
+  const t = (id, en, vars) => fill((DICT && DICT.get('@' + id)) || en, vars);        // text that only exists in this script
+
+    function i18nUnits(rootEl) {
+    const INL = new Set(['STRONG', 'EM', 'B', 'I', 'BR', 'SPAN', 'A', 'SMALL', 'SUP', 'SUB', 'U', 'MARK', 'ABBR']);
+    const norm = (s) => s.replace(/\s+/g, ' ').trim();
+    const letters = (s) => /\p{L}{2}/u.test(s);
+    const out = [];
+    const inlineOnly = (el) => [...el.children].every(c => INL.has(c.tagName) && !c.id && !c.hasAttribute('data-count') && inlineOnly(c));
+    const hasText = (el) => [...el.childNodes].some(n => n.nodeType === 3 && n.nodeValue.trim());
+    const walk = (el) => {
+      const tag = el.tagName.toLowerCase();
+      if (tag === 'script' || tag === 'style' || tag === 'svg' || tag === 'noscript' || el.hasAttribute('data-noi18n')) return;
+      ['placeholder', 'aria-label', 'title', 'alt'].forEach(a => {
+        const v = el.getAttribute(a);
+        if (v && letters(v)) out.push({ kind: 'a', el, attr: a, key: norm(v) });
+      });
+      if (hasText(el) && inlineOnly(el)) {
+        if (el.children.length) { const k = norm(el.innerHTML); if (letters(el.textContent)) out.push({ kind: 'h', el, key: k }); }
+        else { const k = norm(el.textContent); if (letters(k)) out.push({ kind: 'x', el, key: k }); }
+        return;
+      }
+      [...el.childNodes].forEach(n => {
+        if (n.nodeType === 3) { const k = norm(n.nodeValue); if (k && letters(k)) out.push({ kind: 't', node: n, key: k }); }
+        else if (n.nodeType === 1) walk(n);
+      });
+    };
+    walk(rootEl);
+    return out;
+  }
+  const applyDict = () => {
+    i18nUnits(document.body).forEach(u => {
+      const v = DICT.get(u.key);
+      if (!v) return;
+      if (u.kind === 'a') u.el.setAttribute(u.attr, v);
+      else if (u.kind === 'h') u.el.innerHTML = v;
+      else if (u.kind === 'x') u.el.textContent = v;
+      else { const raw = u.node.nodeValue; u.node.nodeValue = raw.match(/^\s*/)[0] + v + raw.match(/\s*$/)[0]; }
+    });
+    document.documentElement.lang = region.lang;
+    document.title = t('title', document.title);
+  };
+  const loadDict = () => {
+    if (!region.file || !window.crypto || !crypto.subtle) return Promise.resolve();
+    let raw = window.__swk;
+    if (!raw) { try { const k = sessionStorage.getItem('swais-gate-k'); if (k) raw = Uint8Array.from(atob(k), c => c.charCodeAt(0)); } catch (e) {} }
+    if (!raw) return Promise.resolve();
+    return fetch('assets/i18n/' + region.file + '.bin')
+      .then(r => { if (!r.ok) throw new Error('no dictionary'); return r.arrayBuffer(); })
+      .then(buf => crypto.subtle.importKey('raw', raw, 'AES-GCM', false, ['decrypt'])
+        .then(k => crypto.subtle.decrypt({ name: 'AES-GCM', iv: new Uint8Array(buf, 0, 12) }, k, new Uint8Array(buf, 12))))
+      .then(pt => { DICT = new Map(JSON.parse(new TextDecoder().decode(pt))); applyDict(); })
+      .catch(() => { DICT = null; });
+  };
+
+  const boot = () => {
   /* ---------- Lead delivery ----------
      Leave endpoint empty to fall back to the visitor's email app (mailto).
      To receive leads directly, set it, e.g. 'https://formsubmit.co/ajax/you@example.com'
@@ -73,7 +154,7 @@
   const toggleMenu = (open) => {
     body.classList.toggle('menu-open', open);
     burger.setAttribute('aria-expanded', open);
-    burger.setAttribute('aria-label', open ? 'Close menu' : 'Open menu');
+    burger.setAttribute('aria-label', open ? t('closemenu', 'Close menu') : tr('Open menu'));
   };
   burger.addEventListener('click', () => toggleMenu(!body.classList.contains('menu-open')));
   $$('#mobileMenu a').forEach(a => a.addEventListener('click', () => toggleMenu(false)));
@@ -190,8 +271,8 @@
   }
   const first = (n) => (n ? ', ' + String(n).trim().split(' ')[0] : '');
   const doneText = (how, name) => how === 'sent'
-    ? `Thanks${first(name)}. Your request is in and our team will contact you within one working day.`
-    : `Thanks${first(name)}. Your email app has opened with your request filled in. Just press send and our team will reply within one working day.`;
+    ? t('thanks1', 'Thanks{n}. Your request is in and our team will contact you within one working day.', { n: first(name) })
+    : t('thanks2', 'Thanks{n}. Your email app has opened with your request filled in. Just press send and our team will reply within one working day.', { n: first(name) });
 
   const shake = (el) => el.animate([{ transform: 'translateX(0)' }, { transform: 'translateX(-6px)' }, { transform: 'translateX(6px)' }, { transform: 'translateX(0)' }], { duration: 300 });
   const validEmail = (v) => /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(String(v).trim());
@@ -285,9 +366,13 @@
     { book: true, k: ['demo', 'book', 'call', 'meeting', 'contact', 'talk', 'human', 'sales', 'interested'] },
     { k: ['hello', 'hi', 'hey', 'hallo', 'good morning'], a: 'Hello! What would you like to know about SWAIS COEUS?' }
   ];
-  const CHIPS = ['Book a free demo', 'What is SWAIS COEUS?', 'Which languages?', 'How is data protected?', 'How does a pilot work?'];
+  KB.forEach((it, i) => { if (it.a) it.a = t('kb' + i, it.a); });
+  t('kw', '').split('|').forEach((list, i) => { if (KB[i] && list) KB[i].k = KB[i].k.concat(list.split(',').map(x => x.trim()).filter(Boolean)); });
+  const CHIPS = [tr('Book a free demo'), t('chip1', 'What is SWAIS COEUS?'), t('chip2', 'Which languages?'), t('chip3', 'How is data protected?'), t('chip4', 'How does a pilot work?')];
+  const skipWord = t('skipw', 'skip').toLowerCase();
+  const isSkip = (v) => { const x = v.trim().toLowerCase(); return x === 'skip' || x === skipWord; };
   const esc = (t) => String(t).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-  const bookBtn = ' <button type="button" class="link-btn" data-book>Book a free demo</button>';
+  const bookBtn = ' <button type="button" class="link-btn" data-book>' + tr('Book a free demo') + '</button>';
   const add = (html, who) => {
     const m = document.createElement('div');
     m.className = 'msg ' + who;
@@ -295,7 +380,7 @@
     chatBody.appendChild(m);
     chatBody.scrollTop = chatBody.scrollHeight;
     m.querySelectorAll('a[href^="#"]').forEach(a => a.addEventListener('click', () => toggleChat(false)));
-    m.querySelectorAll('[data-book]').forEach(b => b.addEventListener('click', () => { add('Book a free demo', 'me'); startBooking(); }));
+    m.querySelectorAll('[data-book]').forEach(b => b.addEventListener('click', () => { add(tr('Book a free demo'), 'me'); startBooking(); }));
     return m;
   };
   const botSay = (html, then) => {
@@ -310,13 +395,13 @@
 
   /* demo booking conversation */
   const STEPS = [
-    { key: 'name', q: () => 'Great, let\'s set up your free demo. What\'s your name?' },
-    { key: 'email', q: (d) => `Thanks${esc(first(d.name))}. What's your work email?`, check: validEmail, bad: 'That doesn\'t look like an email address. Could you check it?' },
-    { key: 'phone', q: () => 'And a phone number we can reach you on? Include the country code, or type "skip".', check: (v) => /^skip$/i.test(v.trim()) || /^\+?[\d\s\-()]{6,20}$/.test(v.trim()), bad: 'Please type a phone number using digits, or "skip".' },
-    { key: 'org', q: () => 'Last one: which school or organisation are you with?' }
+    { key: 'name', q: () => t('st0', 'Great, let\'s set up your free demo. What\'s your name?') },
+    { key: 'email', q: (d) => t('st1', 'Thanks{n}. What\'s your work email?', { n: esc(first(d.name)) }), check: validEmail, bad: t('st1bad', 'That doesn\'t look like an email address. Could you check it?') },
+    { key: 'phone', q: () => t('st2', 'And a phone number we can reach you on? Include the country code, or type "skip".'), check: (v) => isSkip(v) || /^\+?[\d\s\-()]{6,20}$/.test(v.trim()), bad: t('st2bad', 'Please type a phone number using digits, or "skip".') },
+    { key: 'org', q: () => t('st3', 'Last one: which school or organisation are you with?') }
   ];
   function startBooking() {
-    if (leadSent) { botSay('You\'ve already sent us a request. Our team will be in touch within one working day.'); return; }
+    if (leadSent) { botSay(t('already', 'You\'ve already sent us a request. Our team will be in touch within one working day.')); return; }
     flow = { i: 0, d: {} };
     chips.hidden = true;
     botSay(STEPS[0].q(flow.d));
@@ -324,14 +409,14 @@
   function bookingStep(v) {
     const st = STEPS[flow.i];
     if (st.check && !st.check(v)) { botSay(st.bad); return; }
-    flow.d[st.key] = /^skip$/i.test(v.trim()) ? '' : v.trim();
+    flow.d[st.key] = isSkip(v) ? '' : v.trim();
     flow.i++;
     if (flow.i < STEPS.length) { botSay(STEPS[flow.i].q(flow.d)); return; }
     const d = flow.d; flow = null; chips.hidden = false;
-    botSay(`Perfect. Sending your demo request for ${esc(d.org || 'your organisation')}...`, () => {
+    botSay(t('sending', 'Perfect. Sending your demo request for {org}...', { org: esc(d.org || t('yourorg', 'your organisation')) }), () => {
       submitLead({ name: d.name, email: d.email, phone: d.phone, org: d.org, interest: 'Book a demo', message: 'Requested via the website chat.', source: 'Chat' })
-        .then(how => botSay(how === 'sent' ? 'Done! Our team will contact you within one working day.' : 'Your email app has opened with your details filled in. Press send and our team will contact you within one working day.'))
-        .catch(() => botSay('Something went wrong sending that. Please use the <a href="#contact">contact form</a> instead.'));
+        .then(how => botSay(how === 'sent' ? t('done', 'Done! Our team will contact you within one working day.') : t('donemail', 'Your email app has opened with your details filled in. Press send and our team will contact you within one working day.')))
+        .catch(() => botSay(t('err', 'Something went wrong sending that. Please use the <a href="#contact">contact form</a> instead.')));
     });
   }
   const answer = (q) => {
@@ -342,10 +427,10 @@
       if (n > score) { score = n; best = item; }
     });
     if (best && best.book) { startBooking(); return null; }
-    if (!best) return 'Good question. Our team can answer that properly on a short call.' + bookBtn;
+    if (!best) return t('fallback', 'Good question. Our team can answer that properly on a short call.') + bookBtn;
     asked++;
-    const more = best.go ? ` <a href="${best.go}">Show me</a>` : '';
-    return best.a + more + (best.offer || asked % 2 === 0 ? '<br><br>Want to see it with your own use case?' + bookBtn : '');
+    const more = best.go ? ` <a href="${best.go}">${t('showme', 'Show me')}</a>` : '';
+    return best.a + more + (best.offer || asked % 2 === 0 ? '<br><br>' + t('usecase', 'Want to see it with your own use case?') + bookBtn : '');
   };
   const renderChips = () => {
     chips.innerHTML = '';
@@ -373,7 +458,7 @@
     if (!chatEl) return;
     body.classList.toggle('chat-open', open);
     fab.setAttribute('aria-expanded', open);
-    fab.setAttribute('aria-label', open ? 'Close chat' : 'Open chat');
+    fab.setAttribute('aria-label', open ? t('closechat', 'Close chat') : tr('Open chat'));
     if (open) {
       body.classList.add('chat-seen');
       hideBubble();
@@ -381,7 +466,7 @@
       if (!greeted) {
         greeted = true;
         renderChips();
-        botSay('Hi, I\'m SWAIS Sage. I can tell you about the platform, its seven roles, languages and data protection, or set up a free demo for you. What would you like to know?');
+        botSay(t('greet', 'Hi, I\'m SWAIS Sage. I can tell you about the platform, its seven roles, languages and data protection, or set up a free demo for you. What would you like to know?'));
       }
       if (finePointer) setTimeout(() => chatInput.focus(), 400);
     }
@@ -405,6 +490,46 @@
     });
   }
 
+  /* ---------- Region switcher ---------- */
+  (function initRegion() {
+    const label = t('region', 'Change region');
+    const inner = flag(region.id) + '<span>' + esc(label) + '</span>';
+    const btn = document.createElement('button');
+    btn.type = 'button'; btn.className = 'region-btn'; btn.setAttribute('aria-label', label); btn.title = label; btn.innerHTML = inner;
+    const actions = $('.nav-actions');
+    actions.insertBefore(btn, actions.firstChild);
+    const mob = document.createElement('button');
+    mob.type = 'button'; mob.className = 'region-mobile'; mob.innerHTML = inner;
+    $('#mobileMenu').appendChild(mob);
+    const m = document.createElement('div');
+    m.className = 'region-modal'; m.hidden = true;
+    m.setAttribute('role', 'dialog'); m.setAttribute('aria-modal', 'true'); m.setAttribute('aria-label', label);
+    m.innerHTML = '<div class="region-backdrop" data-rclose></div><div class="region-card">'
+      + '<button type="button" class="region-x" data-rclose aria-label="' + esc(tr('Close')) + '">&times;</button>'
+      + '<h3>' + esc(t('regiontitle', 'Choose your region')) + '</h3><p>' + esc(t('regionsub', 'The whole site switches to your language.')) + '</p>'
+      + '<div class="region-grid">' + REGIONS.map(r => `<button type="button" class="region-opt${r.id === region.id ? ' on' : ''}" data-region="${r.id}" lang="${r.lang}">${flag(r.id)}<span><b>${r.name}</b><small>${r.sub}</small></span></button>`).join('') + '</div></div>';
+    body.appendChild(m);
+    const open = (o) => {
+      m.hidden = !o;
+      if (o) { toggleMenu(false); const cur = m.querySelector('.region-opt.on'); cur && cur.focus(); }
+    };
+    btn.addEventListener('click', () => open(true));
+    mob.addEventListener('click', () => open(true));
+    m.addEventListener('click', e => {
+      if (e.target.closest('[data-rclose]')) { open(false); return; }
+      const o = e.target.closest('[data-region]');
+      if (!o) return;
+      if (o.dataset.region === region.id) { open(false); return; }
+      try { localStorage.setItem('swais-region', o.dataset.region); } catch (err) {}
+      scrollTo(0, 0);
+      location.reload();
+    });
+    addEventListener('keydown', e => { if (e.key === 'Escape') open(false); });
+  })();
+
   $('#yr').textContent = new Date().getFullYear();
   onScroll();
+  };
+
+  loadDict().then(boot, boot);
 })();
